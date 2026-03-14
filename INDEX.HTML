@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Permainan Kepala Pelangi 🌈</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            /* Latar belakang pastel pelangi yang mesra kanak-kanak */
+            background: linear-gradient(120deg, #ff9999, #ffc999, #ffff99, #99ff99, #99ccff, #b399ff, #e699ff);
+            background-size: 200% 200%;
+            animation: pelangi 10s ease infinite;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            color: #333;
+        }
+
+        @keyframes pelangi {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #header {
+            text-align: center;
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 10px 30px;
+            border-radius: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        h1 { margin: 0; font-size: 2.5rem; color: #ff3366; }
+        
+        #game-container {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: 40px;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .video-box {
+            position: relative;
+            width: 480px;
+            height: 360px;
+            border: 8px solid white;
+            border-radius: 24px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            overflow: hidden;
+            background: #000;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Pantulan cermin */
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        #play-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 30px;
+            border-radius: 24px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            width: 300px;
+            text-align: center;
+        }
+
+        #emoji-display {
+            font-size: 100px;
+            margin: 20px 0;
+            transition: transform 0.2s;
+        }
+
+        #instruction {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #555;
+            min-height: 60px;
+        }
+
+        #score-board { font-size: 2rem; font-weight: bold; color: #ff9900; }
+        #feedback { font-size: 2rem; font-weight: bold; margin-top: 10px; min-height: 40px; }
+        
+        .betul { color: #32cd32; animation: pop 0.3s ease-out; }
+        .cuba-lagi { color: #ff4500; }
+
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+            100% { transform: scale(1); }
+        }
+
+        #start-btn {
+            margin-top: 20px;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background-color: #ff3366;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(255, 51, 102, 0.4);
+            transition: 0.3s;
+            font-family: inherit;
+        }
+        #start-btn:hover { background-color: #ff0040; transform: translateY(-3px); }
+        #loading { display: none; font-size: 1.2rem; margin-top: 10px; color: #666;}
+        
+        .legend {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 15px;
+            border-radius: 15px;
+            font-size: 0.9rem;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 800px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <h1>🌈 Permainan Kepala Pelangi 🌈</h1>
+        <p>Ikut arahan warna dan gerakkan kepala anda!</p>
+    </div>
+
+    <div id="game-container">
+        <div class="video-box">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="output_canvas"></canvas>
+        </div>
+
+        <div id="play-area">
+            <div id="score-board">Markah: <span id="score">0</span></div>
+            <div id="emoji-display">❓</div>
+            <div id="instruction">Sedia untuk bermula!</div>
+            <div id="feedback"></div>
+            <button id="start-btn">Mula Main!</button>
+            <div id="loading">Memuatkan kamera... Sila tunggu.</div>
+        </div>
+    </div>
+
+    <div class="legend">
+        <span>🔴 Kiri</span> | 
+        <span>🟠 Sedikit Kiri</span> | 
+        <span>🟡 Tengah</span> | 
+        <span>🟢 Tunduk</span> | 
+        <span>🔵 Kanan</span> | 
+        <span>🟦 Atas</span> | 
+        <span>🟣 Sedikit Kanan</span>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        
+        const emojiDisplay = document.getElementById('emoji-display');
+        const instruction = document.getElementById('instruction');
+        const feedback = document.getElementById('feedback');
+        const scoreElement = document.getElementById('score');
+        const startBtn = document.getElementById('start-btn');
+        const loading = document.getElementById('loading');
+
+        let score = 0;
+        let isPlaying = false;
+        let currentTarget = null;
+        let gameInterval;
+        let poseDone = false; // Elak markah berganda untuk 1 emoji
+
+        // Senarai Warna & Peraturan
+        const rules = [
+            { emoji: '🔴', nama: 'Merah', aksi: 'KIRI', teks: 'Condong ke Kiri!' },
+            { emoji: '🟠', nama: 'Jingga', aksi: 'SEDIKIT_KIRI', teks: 'Condong Sedikit ke Kiri!' },
+            { emoji: '🟡', nama: 'Kuning', aksi: 'TENGAH', teks: 'Kekal di Tengah!' },
+            { emoji: '🟢', nama: 'Hijau', aksi: 'TUNDUK', teks: 'Tundukkan Kepala!' },
+            { emoji: '🔵', nama: 'Biru', aksi: 'KANAN', teks: 'Condong ke Kanan!' },
+            { emoji: '🟦', nama: 'Indigo', aksi: 'ATAS', teks: 'Dongak ke Atas!' },
+            { emoji: '🟣', nama: 'Ungu', aksi: 'SEDIKIT_KANAN', teks: 'Condong Sedikit ke Kanan!' }
+        ];
+
+        // Tetapan Face Mesh MediaPipe
+        const faceMesh = new FaceMesh({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+        }});
+        
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        faceMesh.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await faceMesh.send({image: videoElement});
+            },
+            width: 480,
+            height: 360
+        });
+
+        // Mula Permainan
+        startBtn.addEventListener('click', () => {
+            startBtn.style.display = 'none';
+            loading.style.display = 'block';
+            camera.start().then(() => {
+                loading.style.display = 'none';
+                isPlaying = true;
+                score = 0;
+                scoreElement.innerText = score;
+                startGameLoop();
+            });
+        });
+
+        function startGameLoop() {
+            spawnEmoji();
+            gameInterval = setInterval(spawnEmoji, 3000); // Emoji tukar setiap 3 saat
+        }
+
+        function spawnEmoji() {
+            if(!isPlaying) return;
+            poseDone = false;
+            feedback.innerText = "";
+            feedback.className = "";
+            
+            // Pilih rawak
+            const randomIndex = Math.floor(Math.random() * rules.length);
+            currentTarget = rules[randomIndex];
+            
+            emojiDisplay.innerText = currentTarget.emoji;
+            instruction.innerText = currentTarget.teks;
+            
+            // Kesan "Pop"
+            emojiDisplay.style.transform = 'scale(1.3)';
+            setTimeout(() => emojiDisplay.style.transform = 'scale(1)', 200);
+        }
+
+        // Analisis Pergerakan Kepala
+        function onResults(results) {
+            // Lukis mesh (pilihan - supaya pemain nampak muka mereka dikesan)
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+                
+                // Titik penting untuk mengira sudut
+                const leftEye = landmarks[33];   // Mata kiri (skrin kanan sebab cermin)
+                const rightEye = landmarks[263]; // Mata kanan
+                const nose = landmarks[1];       // Hidung
+                const topHead = landmarks[10];   // Atas dahi
+                const chin = landmarks[152];     // Dagu
+
+                // 1. Kira Kecondongan Kiri/Kanan (Roll)
+                const dx = rightEye.x - leftEye.x;
+                const dy = rightEye.y - leftEye.y;
+                // Sudut negatif bermaksud condong satu arah, positif arah lain
+                let angle = Math.atan2(dy, dx) * 180 / Math.PI; 
+                
+                // 2. Kira Tunduk/Dongak (Pitch)
+                const topToNose = nose.y - topHead.y;
+                const noseToChin = chin.y - nose.y;
+                const pitchRatio = topToNose / noseToChin;
+
+                let userPose = 'TENGAH';
+
+                // Logik mengesan postur (Nilai thresholds ini mungkin perlu diubahsuai sedikit)
+                if (pitchRatio < 0.75) {
+                    userPose = 'ATAS';
+                } else if (pitchRatio > 1.3) {
+                    userPose = 'TUNDUK';
+                } else {
+                    if (angle > 12) userPose = 'KIRI';
+                    else if (angle > 4 && angle <= 12) userPose = 'SEDIKIT_KIRI';
+                    else if (angle < -12) userPose = 'KANAN';
+                    else if (angle < -4 && angle >= -12) userPose = 'SEDIKIT_KANAN';
+                    else userPose = 'TENGAH';
+                }
+
+                checkWin(userPose);
+            }
+            canvasCtx.restore();
+        }
+
+        function checkWin(userPose) {
+            if (!isPlaying || !currentTarget || poseDone) return;
+
+            if (userPose === currentTarget.aksi) {
+                score += 10;
+                scoreElement.innerText = score;
+                feedback.innerText = "Betul! ✨";
+                feedback.className = "betul";
+                poseDone = true; // Elak spam markah
+            }
+        }
+    </script>
+</body>
+</html>
